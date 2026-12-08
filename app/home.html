@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="zh-CN" data-display="fullscreen">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Jev 决策引擎</title>
+<style>
+:root {
+  --bg: var(--color-background-primary, #ffffff);
+  --bg2: var(--color-background-secondary, #f4f5f7);
+  --bg3: var(--color-background-tertiary, #e9ebef);
+  --text: var(--color-text-primary, #16181d);
+  --muted: var(--color-text-secondary, #5f6672);
+  --faint: var(--color-text-tertiary, #8a909b);
+  --border: var(--color-border-primary, #e2e5ea);
+  --ring: var(--color-ring-primary, #3a6fd8);
+  --ok: var(--color-text-success, #1f8a4c);
+  --ok-bg: rgba(31, 138, 76, 0.12);
+  --danger: var(--color-text-danger, #c0392b);
+  --danger-bg: rgba(192, 57, 43, 0.12);
+  --warn: #b86e00;
+  --warn-bg: rgba(230, 145, 0, 0.14);
+  --accent: #3a6fd8;
+  --accent-text: #ffffff;
+  --radius: var(--border-radius-md, 8px);
+  --radius-lg: var(--border-radius-lg, 12px);
+  --font: var(--font-sans, system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif);
+  --sm: var(--font-text-sm-size, 13px);
+  --md: var(--font-text-md-size, 14px);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-background-primary, #16181d);
+  --bg2: var(--color-background-secondary, #1f2228);
+  --bg3: var(--color-background-tertiary, #2a2e36);
+  --text: var(--color-text-primary, #eceef2);
+  --muted: var(--color-text-secondary, #a4abb6);
+  --faint: var(--color-text-tertiary, #7b828d);
+  --border: var(--color-border-primary, #30343c);
+  --ring: var(--color-ring-primary, #7aa2ff);
+  --ok: var(--color-text-success, #5fd08f);
+  --ok-bg: rgba(95, 208, 143, 0.14);
+  --danger: var(--color-text-danger, #ff7a6b);
+  --danger-bg: rgba(255, 122, 107, 0.15);
+  --warn: #f4b740;
+  --warn-bg: rgba(244, 183, 64, 0.15);
+  --accent: #5b8def;
+  --accent-text: #ffffff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: var(--md)/1.5 var(--font); }
+body { padding: 16px 18px 22px; max-width: 880px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--ring); outline-offset: 2px;
+}
+header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-size: 17px; font-weight: 600; margin: 0; }
+.ver { color: var(--faint); font-size: 12px; }
+.spacer { flex: 1; }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--bg2); color: var(--muted);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.off { background: var(--danger-bg); color: var(--danger); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.btn {
+  border: 1px solid var(--border); background: var(--bg);
+  padding: 5px 12px; border-radius: var(--radius); cursor: pointer; font-size: var(--sm);
+  transition: background 0.12s ease; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--bg2); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.primary {
+  background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--accent); }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.input, .textarea {
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  padding: 6px 10px; border-radius: var(--radius); font-size: var(--sm); width: 100%; min-width: 0;
+}
+.textarea { resize: vertical; min-height: 66px; }
+.guide-card {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 10px 14px; margin-bottom: 12px;
+}
+.guide-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.guide-title { font-size: 13px; font-weight: 600; }
+.guide-toggle {
+  border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+  padding: 2px 9px; border-radius: 999px; font-size: 12px; cursor: pointer;
+}
+.guide-toggle:hover { background: var(--bg3); color: var(--text); }
+.guide-steps {
+  margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px;
+  font-size: var(--sm); color: var(--muted); line-height: 1.5;
+}
+.guide-steps li strong { color: var(--text); }
+.banner {
+  background: var(--warn-bg); border: 1px solid var(--warn); border-radius: var(--radius-lg);
+  padding: 10px 14px; margin-bottom: 12px; font-size: var(--sm); color: var(--warn);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.banner.err {
+  background: var(--danger-bg); border-color: var(--danger); color: var(--danger);
+}
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 620px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 10px 12px;
+}
+.stat-label { font-size: 12px; color: var(--muted); }
+.stat-val { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.meta-strip {
+  display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted);
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 8px 12px; margin-bottom: 12px;
+}
+.meta-strip strong { color: var(--text); font-weight: 600; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.tab {
+  border: 1px solid var(--border); background: var(--bg2); color: var(--muted);
+  padding: 4px 12px; border-radius: 999px; font-size: 12px; cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600;
+}
+.section-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: var(--sm); font-weight: 600; color: var(--muted); margin-bottom: 8px;
+}
+.play-card {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 9px;
+}
+.field-label { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 620px) { .grid-2 { grid-template-columns: 1fr; } }
+.play-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.result-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.result-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--sm); }
+.prob-list { display: flex; flex-direction: column; gap: 5px; }
+.prob-row { display: grid; grid-template-columns: 120px 1fr 52px; align-items: center; gap: 8px; font-size: 12px; }
+.prob-bar-bg { height: 7px; border-radius: 999px; background: var(--bg3); overflow: hidden; }
+.prob-bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+.prob-bar-fill.top { background: var(--ok); }
+.feed {
+  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 6px 12px; max-height: 360px; overflow-y: auto;
+}
+.item {
+  padding: 8px 2px; border-bottom: 1px solid var(--border); font-size: var(--sm);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.item:last-child { border-bottom: 0; }
+.item-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.item-time { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.item-title { font-weight: 600; }
+.item-err { font-size: 12px; color: var(--danger); word-break: break-word; }
+.tag {
+  font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px;
+  background: var(--bg3); color: var(--muted);
+}
+.tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.err { background: var(--danger-bg); color: var(--danger); }
+.empty { color: var(--faint); font-size: var(--sm); padding: 20px 4px; text-align: center; }
+.toast { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+.toast.error { color: var(--danger); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="i18n-en" type="application/json">{{EN_MESSAGES}}</script>
+<script>
+"use strict";
+(function () {
+  var VERSION = "{{VERSION}}";
+  var PROTOCOL = "2026-01-26";
+  var EN_MESSAGES = {};
+  try {
+    EN_MESSAGES = JSON.parse(document.getElementById("i18n-en").textContent || "{}");
+  } catch (_) {}
+
+  var lang = "zh";
+  function t(key) {
+    if (lang === "en" && EN_MESSAGES[key]) return EN_MESSAGES[key];
+    return key;
+  }
+
+  var nextId = 1;
+  var pending = {};
+  function sendMsg(msg) { window.parent.postMessage(msg, "*"); }
+  function request(method, params, timeoutMs) {
+    var id = nextId++;
+    sendMsg({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    return new Promise(function (resolve, reject) {
+      pending[id] = { resolve: resolve, reject: reject };
+      setTimeout(function () {
+        if (pending[id]) { delete pending[id]; reject(new Error("timeout: " + method)); }
+      }, timeoutMs || 15000);
+    });
+  }
+  function notify(method, params) { sendMsg({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function respond(id, result) { sendMsg({ jsonrpc: "2.0", id: id, result: result }); }
+
+  var handlers = {};
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.method === undefined && m.id !== undefined) {
+      var p = pending[m.id];
+      if (!p) return;
+      delete pending[m.id];
+      if (m.error) p.reject(new Error(m.error.message || "error"));
+      else p.resolve(m.result);
+      return;
+    }
+    if (typeof m.method !== "string") return;
+    var handler = handlers[m.method];
+    var result = handler ? handler(m.params || {}) : undefined;
+    if (m.id !== undefined) {
+      if (handler || m.method === "ping") respond(m.id, result || {});
+      else sendMsg({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  function resultText(result) {
+    var block = (result && result.content || []).filter(function (c) { return c.type === "text"; })[0];
+    return block ? String(block.text) : "";
+  }
+  function callTool(name, args) {
+    return request("tools/call", { name: name, arguments: args || {} }).then(function (result) {
+      if (result && result.isError) throw new Error(resultText(result) || "tool error");
+      return result;
+    });
+  }
+
+  var context = {};
+  function applyContext(patch) {
+    if (!patch) return;
+    for (var k in patch) context[k] = patch[k];
+    var html = document.documentElement;
+    if (patch.theme === "dark" || patch.theme === "light") {
+      html.dataset.theme = patch.theme;
+      html.style.colorScheme = patch.theme;
+    }
+    var vars = patch.styles && patch.styles.variables;
+    if (vars) for (var name in vars) if (vars[name]) html.style.setProperty(name, vars[name]);
+    if (patch.locale) {
+      lang = /^en\b/i.test(patch.locale) ? "en" : "zh";
+      html.lang = lang === "en" ? "en" : "zh-CN";
+    }
+    if (patch.displayMode) html.dataset.display = patch.displayMode;
+  }
+
+  var lastW = 0, lastH = 0, scheduled = false;
+  function reportSize() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(function () {
+      scheduled = false;
+      var html = document.documentElement;
+      var saved = html.style.height;
+      html.style.height = "max-content";
+      var h = Math.ceil(html.getBoundingClientRect().height);
+      html.style.height = saved;
+      var w = Math.ceil(window.innerWidth);
+      if (w !== lastW || h !== lastH) {
+        lastW = w; lastH = h;
+        notify("ui/notifications/size-changed", { width: w, height: h });
+      }
+    });
+  }
+
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    if (props) for (var k in props) {
+      if (k === "text") node.textContent = props[k];
+      else if (k === "class") node.className = props[k];
+      else if (k === "value") node.value = props[k];
+      else if (k === "style") node.setAttribute("style", props[k]);
+      else if (k.slice(0, 2) === "on") node.addEventListener(k.slice(2), props[k]);
+      else if (props[k] !== null && props[k] !== undefined) node.setAttribute(k, props[k]);
+    }
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+
+  var ui = {
+    status: {
+      configured: false,
+      baseUrl: "api.typesafe.ai",
+      endpoint: "api.typesafe.ai/v1/systemone",
+      model: "jev-latest",
+      totalCalls: 0,
+      successCalls: 0,
+      failedCalls: 0,
+      hitRate: 0,
+      avgLatencyMs: 0,
+      lastLatencyMs: null,
+      lastError: null,
+      nowUnixMs: 0,
+      recentDecisions: []
+    },
+    tab: "overview",
+    historyFilter: "all",
+    testContext: "",
+    testOptions: "stay_silent, react_game, casual_checkin, encourage",
+    testInstructions: "",
+    testPreference: "",
+    testResult: null,
+    busy: "",
+    toast: "",
+    toastErr: false,
+    guideOpen: true,
+    guideToggled: false,
+    lastStructuralSnapshot: "",
+    isRendering: false,
+    isPolling: false,
+    pollTimer: null
+  };
+
+  var root = document.getElementById("app");
+
+  function isEditingField() {
+    var active = document.activeElement;
+    if (!active || !root.contains(active)) return false;
+    return active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT";
+  }
+
+  function formatHitRate(rate) {
+    var pct = (Number(rate || 0) * 100);
+    return pct.toFixed(1) + "%";
+  }
+
+  function formatTime(ms) {
+    if (!ms) return "";
+    try {
+      return new Date(ms).toLocaleTimeString(lang === "en" ? "en-US" : "zh-CN", { hour12: false });
+    } catch (_) {
+      return String(ms);
+    }
+  }
+
+  function buildStructuralSnapshot() {
+    var s = ui.status;
+    var recs = Array.isArray(s.recentDecisions) ? s.recentDecisions : [];
+    return JSON.stringify({
+      lang: lang,
+      tab: ui.tab,
+      historyFilter: ui.historyFilter,
+      guideOpen: ui.guideOpen,
+      busy: ui.busy,
+      toast: ui.toast,
+      toastErr: ui.toastErr,
+      configured: Boolean(s.configured),
+      lastError: s.lastError || "",
+      model: s.model || "",
+      endpoint: s.endpoint || "",
+      testChoice: ui.testResult ? (ui.testResult.choice + "@" + ui.testResult.latencyMs) : "",
+      records: recs.map(function (r) {
+        return [r.id, Boolean(r.success)];
+      })
+    });
+  }
+
+  function updateLiveTelemetryInPlace() {
+    var s = ui.status;
+    var elTotal = document.getElementById("stat-total");
+    if (elTotal) elTotal.textContent = String(s.totalCalls || 0);
+    var elHit = document.getElementById("stat-hit-rate");
+    if (elHit) elHit.textContent = formatHitRate(s.hitRate);
+    var elAvg = document.getElementById("stat-avg-latency");
+    if (elAvg) elAvg.textContent = String(s.avgLatencyMs || 0) + "ms";
+    var elLast = document.getElementById("stat-last-latency");
+    if (elLast) elLast.textContent = s.lastLatencyMs !== null && s.lastLatencyMs !== undefined ? (String(s.lastLatencyMs) + "ms") : "-";
+  }
+
+  function setToast(msg, isErr) {
+    ui.toast = msg || "";
+    ui.toastErr = Boolean(isErr);
+    render();
+  }
+
+  function refreshStatus(isPoll) {
+    if (isPoll && ui.isPolling) {
+      return Promise.resolve();
+    }
+    if (isPoll) ui.isPolling = true;
+    return callTool("jev.status", {}).then(function (res) {
+      if (isPoll) ui.isPolling = false;
+      var nextStatus = (res && res.structuredContent) ? res.structuredContent : ui.status;
+      ui.status = nextStatus;
+
+      if (!ui.guideToggled) {
+        ui.guideOpen = !Boolean(ui.status.configured);
+      }
+
+      if (isPoll && isEditingField()) {
+        updateLiveTelemetryInPlace();
+        return;
+      }
+
+      var nextStruct = buildStructuralSnapshot();
+      if (isPoll && nextStruct === ui.lastStructuralSnapshot) {
+        updateLiveTelemetryInPlace();
+        return;
+      }
+      render();
+    }, function (err) {
+      if (isPoll) ui.isPolling = false;
+      if (isPoll && isEditingField()) return;
+      setToast(err.message, true);
+    });
+  }
+
+  function handleTestChoose(ev) {
+    if (ev) ev.preventDefault();
+    var ctx = ui.testContext.trim();
+    var opts = ui.testOptions
+      .split(/[\n,，]+/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+    if (!ctx || opts.length < 2) {
+      setToast(t("请输入场景上下文与至少 2 个候选项"), true);
+      return;
+    }
+
+    ui.busy = "choose";
+    ui.toast = "";
+    ui.toastErr = false;
+    render();
+
+    var args = {
+      context: ctx,
+      options: opts,
+      tag: "playground"
+    };
+    if (ui.testInstructions.trim()) args.instructions = ui.testInstructions.trim();
+    if (ui.testPreference.trim()) args.preferenceNote = ui.testPreference.trim();
+
+    callTool("jev.choose", args).then(function (res) {
+      ui.busy = "";
+      ui.testResult = (res && res.structuredContent) ? res.structuredContent : null;
+      ui.toast = resultText(res) || t("操作成功");
+      ui.toastErr = false;
+      return refreshStatus(false);
+    }, function (err) {
+      ui.busy = "";
+      setToast(err.message, true);
+      refreshStatus(false);
+    });
+  }
+
+  function openSettings() {
+    request("ui/open-link", { url: "ui://kotone/jev/settings" }).catch(function () {
+      setToast(t("请前往插件的「设置」分页配置 Jev 接口口令与服务地址。"), false);
+    });
+  }
+
+  function render() {
+    if (ui.isRendering) return;
+    ui.isRendering = true;
+    try {
+      var s = ui.status;
+      var configured = Boolean(s.configured);
+      var recs = Array.isArray(s.recentDecisions) ? s.recentDecisions : [];
+      ui.lastStructuralSnapshot = buildStructuralSnapshot();
+
+      var activeElem = document.activeElement;
+      var focusId = activeElem && activeElem.id ? activeElem.id : "";
+      root.textContent = "";
+
+      root.appendChild(el("header", null, [
+        el("h1", { text: t("Jev 决策引擎") }),
+        el("span", { class: "badge " + (configured ? "ok" : "off") }, [
+          el("span", { class: "dot" }),
+          document.createTextNode(configured ? t("已配置") : t("未配置"))
+        ]),
+        el("span", { class: "ver", text: "v" + VERSION }),
+        el("span", { class: "spacer" }),
+        el("button", { type: "button", class: "btn", text: t("刷新"), onclick: function () { refreshStatus(false); } }),
+        el("button", { type: "button", class: "btn", text: t("插件设置"), onclick: openSettings })
+      ]));
+
+      root.appendChild(el("div", { class: "guide-card" }, [
+        el("div", { class: "guide-head" }, [
+          el("span", { class: "guide-title", text: t("使用引导") }),
+          el("button", {
+            type: "button",
+            class: "guide-toggle",
+            text: ui.guideOpen ? t("收起引导") : t("展开引导"),
+            onclick: function () {
+              ui.guideToggled = true;
+              ui.guideOpen = !ui.guideOpen;
+              render();
+            }
+          })
+        ]),
+        ui.guideOpen ? el("ul", { class: "guide-steps" }, [
+          el("li", null, [
+            el("strong", { text: t("1. 配置接口口令") + "：" }),
+            document.createTextNode(t("点击右上角「插件设置」，填入 TypeSafe AI 或 OpenRouter 兼容网关的 Jev 接口口令与服务地址；口令由系统密码库保管。"))
+          ]),
+          el("li", null, [
+            el("strong", { text: t("2. 实时决策测试") + "：" }),
+            document.createTextNode(t("在下方「决策试验台」输入场景上下文与候选项，即可查看 Jev 返回的选中项、校准概率分布与实际耗时。"))
+          ]),
+          el("li", null, [
+            el("strong", { text: t("3. 开启主动陪伴") + "：" }),
+            document.createTextNode(t("前往 Kotone「自动化」页按需启用「空闲主动陪伴」或「游戏启停智能搭话」，即可体验零浪费前置门控与克制唤醒。"))
+          ])
+        ]) : null
+      ]));
+
+      if (!configured) {
+        root.appendChild(el("div", { class: "banner" }, [
+          el("span", { text: t("尚未配置 Jev 接口口令，请先点击「插件设置」填入接口口令。") }),
+          el("button", { type: "button", class: "btn sm", text: t("插件设置"), onclick: openSettings })
+        ]));
+      }
+
+      if (s.lastError) {
+        root.appendChild(el("div", { class: "banner err" }, [
+          el("span", { text: t("最近异常") + "：" + s.lastError })
+        ]));
+      }
+
+      root.appendChild(el("div", { class: "stats" }, [
+        el("div", { class: "stat" }, [
+          el("div", { class: "stat-label", text: t("累计调用") }),
+          el("div", { id: "stat-total", class: "stat-val", text: String(s.totalCalls || 0) })
+        ]),
+        el("div", { class: "stat" }, [
+          el("div", { class: "stat-label", text: t("成功率") }),
+          el("div", { id: "stat-hit-rate", class: "stat-val", text: formatHitRate(s.hitRate) })
+        ]),
+        el("div", { class: "stat" }, [
+          el("div", { class: "stat-label", text: t("平均耗时") }),
+          el("div", { id: "stat-avg-latency", class: "stat-val", text: String(s.avgLatencyMs || 0) + "ms" })
+        ]),
+        el("div", { class: "stat" }, [
+          el("div", { class: "stat-label", text: t("最近耗时") }),
+          el("div", {
+            id: "stat-last-latency",
+            class: "stat-val",
+            text: (s.lastLatencyMs !== null && s.lastLatencyMs !== undefined) ? (String(s.lastLatencyMs) + "ms") : "-"
+          })
+        ])
+      ]));
+
+      root.appendChild(el("div", { class: "meta-strip" }, [
+        el("span", null, [document.createTextNode(t("当前模型") + "："), el("strong", { id: "model-text", text: s.model || "jev-latest" })]),
+        el("span", null, [document.createTextNode(t("目标端点") + "："), el("strong", { id: "endpoint-text", text: s.endpoint || "" })])
+      ]));
+
+      root.appendChild(el("div", { class: "tabs" }, [
+        el("button", {
+          type: "button",
+          class: "tab",
+          "aria-selected": String(ui.tab === "overview"),
+          text: t("总览与试验台"),
+          onclick: function () { ui.tab = "overview"; render(); }
+        }),
+        el("button", {
+          type: "button",
+          class: "tab",
+          "aria-selected": String(ui.tab === "history"),
+          text: t("决策历史") + " (" + recs.length + ")",
+          onclick: function () { ui.tab = "history"; render(); }
+        })
+      ]));
+
+      if (ui.tab === "overview") {
+        var ctxInput = el("textarea", {
+          id: "test-context",
+          class: "textarea",
+          placeholder: t("例如：玩家刚刚在英雄联盟中阵亡回泉水，心情平稳，已经 12 分钟没有搭话"),
+          value: ui.testContext,
+          oninput: function (e) { ui.testContext = e.target.value; }
+        });
+        var optsInput = el("input", {
+          id: "test-options",
+          type: "text",
+          class: "input",
+          value: ui.testOptions,
+          oninput: function (e) { ui.testOptions = e.target.value; }
+        });
+        var instrInput = el("input", {
+          id: "test-instructions",
+          type: "text",
+          class: "input",
+          value: ui.testInstructions,
+          oninput: function (e) { ui.testInstructions = e.target.value; }
+        });
+        var prefInput = el("input", {
+          id: "test-preference",
+          type: "text",
+          class: "input",
+          value: ui.testPreference,
+          oninput: function (e) { ui.testPreference = e.target.value; }
+        });
+
+        var children = [
+          el("div", { class: "section-head", style: "margin-bottom:0" }, [el("span", { text: t("决策试验台") })]),
+          el("div", null, [el("div", { class: "field-label", text: t("场景上下文") }), ctxInput]),
+          el("div", null, [el("div", { class: "field-label", text: t("候选项（逗号分隔）") }), optsInput]),
+          el("div", { class: "grid-2" }, [
+            el("div", null, [el("div", { class: "field-label", text: t("决策准则（可选）") }), instrInput]),
+            el("div", null, [el("div", { class: "field-label", text: t("偏好备注（可选）") }), prefInput])
+          ]),
+          el("div", { class: "play-foot" }, [
+            el("span", { class: "spacer" }),
+            el("button", {
+              type: "submit",
+              class: "btn primary",
+              text: ui.busy === "choose" ? t("决策中…") : t("运行决策测试"),
+              disabled: (!configured || ui.busy === "choose") ? "disabled" : null
+            })
+          ])
+        ];
+
+        if (ui.testResult) {
+          var tr = ui.testResult;
+          var scoreEntries = Object.keys(tr.scores || {}).map(function (k) {
+            return { key: k, prob: Number(tr.scores[k] || 0) };
+          });
+          scoreEntries.sort(function (a, b) { return b.prob - a.prob; });
+
+          var probRows = scoreEntries.map(function (item) {
+            var pct = Math.max(0, Math.min(100, item.prob * 100));
+            return el("div", { class: "prob-row" }, [
+              el("span", { text: item.key }),
+              el("div", { class: "prob-bar-bg" }, [
+                el("div", {
+                  class: "prob-bar-fill" + (item.key === tr.choice ? " top" : ""),
+                  style: "width:" + pct.toFixed(1) + "%"
+                })
+              ]),
+              el("span", { text: pct.toFixed(1) + "%" })
+            ]);
+          });
+
+          children.push(el("div", { class: "result-box" }, [
+            el("div", { class: "result-top" }, [
+              el("span", { class: "tag ok", text: t("选中结果") + ": " + tr.choice }),
+              el("span", { text: t("校准概率") + ": " + (Number(tr.probability || 0) * 100).toFixed(1) + "%" }),
+              el("span", { text: t("置信度") + ": " + (Number(tr.confidence || 0) * 100).toFixed(1) + "%" }),
+              el("span", { class: "item-time", text: String(tr.latencyMs || 0) + "ms" })
+            ]),
+            scoreEntries.length ? el("div", { class: "field-label", text: t("各选项概率分布") }) : null,
+            scoreEntries.length ? el("div", { class: "prob-list" }, probRows) : null
+          ]));
+        }
+
+        root.appendChild(el("form", { class: "play-card", onsubmit: handleTestChoose }, children));
+      } else {
+        var filterTabs = el("div", { class: "tabs" }, [
+          { id: "all", label: t("全部记录") },
+          { id: "success", label: t("仅成功") },
+          { id: "failed", label: t("仅失败") }
+        ].map(function (ft) {
+          return el("button", {
+            type: "button",
+            class: "tab",
+            "aria-selected": String(ui.historyFilter === ft.id),
+            text: ft.label,
+            onclick: function () { ui.historyFilter = ft.id; render(); }
+          });
+        }));
+        root.appendChild(filterTabs);
+
+        var filtered = recs.filter(function (r) {
+          if (ui.historyFilter === "success") return Boolean(r.success);
+          if (ui.historyFilter === "failed") return !r.success;
+          return true;
+        });
+        var feed = el("div", { class: "feed" });
+        if (!filtered.length) {
+          feed.appendChild(el("div", { class: "empty", text: t("暂无决策记录") }));
+        } else {
+          filtered.forEach(function (r) {
+            feed.appendChild(el("div", { class: "item" }, [
+              el("div", { class: "item-top" }, [
+                el("span", { class: "tag " + (r.success ? "ok" : "err"), text: r.success ? t("成功") : t("失败") }),
+                el("span", { class: "tag", text: r.kind || "choice" }),
+                r.tag ? el("span", { class: "tag", text: r.tag }) : null,
+                el("span", { class: "item-title", text: r.summary || "" }),
+                el("span", { class: "item-time", text: String(r.latencyMs || 0) + "ms" }),
+                el("span", { class: "spacer" }),
+                el("span", { class: "item-time", text: formatTime(r.timestampMs) })
+              ]),
+              r.error ? el("div", { class: "item-err", text: r.error }) : null
+            ]));
+          });
+        }
+        root.appendChild(feed);
+      }
+
+      if (ui.toast) {
+        root.appendChild(el("div", { class: "toast" + (ui.toastErr ? " error" : ""), text: ui.toast }));
+      }
+
+      if (focusId) {
+        var restored = document.getElementById(focusId);
+        if (restored) restored.focus();
+      }
+      reportSize();
+    } finally {
+      ui.isRendering = false;
+    }
+  }
+
+  function scheduleNextPoll() {
+    if (ui.pollTimer) { clearTimeout(ui.pollTimer); ui.pollTimer = null; }
+    ui.pollTimer = setTimeout(function () {
+      if (!document.hidden && !ui.busy && !isEditingField()) {
+        refreshStatus(true).then(scheduleNextPoll, scheduleNextPoll);
+      } else {
+        scheduleNextPoll();
+      }
+    }, 3000);
+  }
+
+  handlers["ui/notifications/host-context-changed"] = function (params) {
+    applyContext(params);
+    render();
+  };
+  handlers["ui/resource-teardown"] = function () {
+    if (ui.pollTimer) { clearTimeout(ui.pollTimer); ui.pollTimer = null; }
+    return {};
+  };
+
+  if (window.parent === window) {
+    root.textContent = t("这是一个 MCP App 页面，请在支持 MCP Apps 的宿主（如 Kotone）中打开。");
+    return;
+  }
+
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL,
+    appInfo: { name: "kotone-plugin-jev", version: VERSION },
+    appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }
+  }, 10000).then(function (init) {
+    applyContext(init && init.hostContext);
+    notify("ui/notifications/initialized", {});
+    render();
+    new ResizeObserver(reportSize).observe(document.documentElement);
+    refreshStatus(false);
+    scheduleNextPoll();
+  }, function () {
+    root.textContent = t("这是一个 MCP App 页面，请在支持 MCP Apps 的宿主（如 Kotone）中打开。");
+  });
+})();
+</script>
+</body>
+</html>

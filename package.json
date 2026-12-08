@@ -1,0 +1,25 @@
+{
+  "name": "@kotone-plugins/jev",
+  "version": "0.2.0",
+  "description": "接入 TypeSafe AI Jev System-1 超快智能决策模型，提供毫秒级选项决策、布尔判断、连续打分与主动陪伴时机门控",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/l1veIn/kotone-plugin-jev.git"
+  },
+  "kotone": {
+    "id": "jev",
+    "command": "kotone-plugin-jev.exe",
+    "args": []
+  },
+  "files": [
+    "plugin.toml",
+    "README.md",
+    "LICENSE",
+    "messages",
+    "skills",
+    "automations",
+    "app",
+    "kotone-plugin-jev.exe"
+  ]
+}

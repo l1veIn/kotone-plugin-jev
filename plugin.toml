@@ -1,0 +1,120 @@
+manifest_version = 2
+kotone = ">=0.2"
+bridge_api = 1
+id = "jev"
+name = "Jev 决策引擎"
+version = "0.2.0"
+description = "接入 TypeSafe AI Jev System-1 超快智能决策模型，提供毫秒级选项决策、布尔判断、连续打分与主动陪伴时机门控"
+activation = "always"
+redact = ["apiKey", "api_key", "authorization", "token"]
+
+[[tools]]
+name = "jev.choose"
+title = "Jev 选项决策"
+description = "基于当前上下文在给定候选项中做出低延迟校准概率决策，返回最佳选项、概率与各选项概率分布。"
+effect = "external"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, required = ["context", "options"], properties = { context = { type = ["string", "object"], description = "当前上下文状态（字符串或结构化对象）" }, options = { type = "array", minItems = 2, maxItems = 20, items = { oneOf = [{ type = "string", minLength = 1 }, { type = "object", required = ["id"], properties = { id = { type = "string", minLength = 1 }, description = { type = "string" } } }] }, description = "候选项列表（字符串数组，或含 id 与 description 的对象数组）" }, descriptions = { type = "object", additionalProperties = { type = "string" }, description = "可选：各选项 id 对应的补充说明映射" }, instructions = { type = "string", maxLength = 2000, description = "可选：补充决策准则或指令" }, persona = { type = "string", maxLength = 500, description = "可选：当前角色性格简述（缺省时使用插件设置里的兜底人设）" }, preferenceNote = { type = "string", maxLength = 500, description = "可选：玩家偏好备注，例如团战专注时不打扰" }, tag = { type = "string", maxLength = 64, description = "可选：调用场景标签（如 proactive_idle），会记录到决策事件与面板历史" } } }
+
+[[tools]]
+name = "jev.yes_no"
+title = "Jev 布尔判断"
+description = "判断给定问题或条件在当前上下文下是否成立，返回校准概率与按阈值判定的布尔结果。"
+effect = "external"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, required = ["context", "question"], properties = { context = { type = ["string", "object"], description = "当前上下文状态（字符串或结构化对象）" }, question = { type = "string", minLength = 1, maxLength = 1000, description = "需要判断的问题或条件陈述" }, threshold = { type = "number", minimum = 0, maximum = 1, description = "判定为 true 的概率阈值（0 到 1，默认 0.5）" }, trueLabel = { type = "string", maxLength = 128, description = "可选：肯定分支（true）语义说明" }, falseLabel = { type = "string", maxLength = 128, description = "可选：否定分支（false）语义说明" }, tag = { type = "string", maxLength = 64, description = "可选：调用场景标签" } } }
+
+[[tools]]
+name = "jev.score"
+title = "Jev 连续打分"
+description = "对当前上下文在指定维度上进行有序等级与连续分值评估，返回综合分值、各等级概率分布与图例说明。"
+effect = "external"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, required = ["context", "question"], properties = { context = { type = ["string", "object"], description = "当前上下文状态（字符串或结构化对象）" }, question = { type = "string", minLength = 1, maxLength = 1000, description = "需要打分的评估维度或问题描述" }, levels = { type = "array", minItems = 2, maxItems = 10, items = { type = "string", minLength = 1 }, description = "可选：2 到 10 个评分等级说明（从低到高排列）" }, tag = { type = "string", maxLength = 64, description = "可选：调用场景标签" } } }
+
+[[tools]]
+name = "jev.status"
+title = "查看 Jev 引擎状态"
+description = "查看当前 Jev 引擎配置状态、目标接口地址、累计调用统计、命中率、平均耗时、当前 Unix 毫秒时间戳与最近决策记录。"
+effect = "read"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, properties = {} }
+
+[[events]]
+name = "jev.decided"
+label = "完成了一次 Jev 决策"
+schema = { type = "object", properties = { kind = { type = "string", description = "决策类型（choice / noul / score）" }, tag = { type = ["string", "null"], description = "可选调用场景标签" }, choice = { type = "string", description = "决策结论摘要（选中项、布尔结论或分值）" }, probability = { type = "number", description = "对应结论的校准概率（0 到 1）" }, latencyMs = { type = "integer", description = "本次请求耗时（毫秒）" } }, required = ["kind", "choice", "probability", "latencyMs"] }
+
+[[events]]
+name = "jev.failed"
+label = "Jev 决策请求失败"
+schema = { type = "object", properties = { kind = { type = "string", description = "决策类型（choice / noul / score）" }, tag = { type = ["string", "null"], description = "可选调用场景标签" }, error = { type = "string", description = "脱敏后的失败诊断信息" } }, required = ["kind", "error"] }
+
+[state]
+schema = { type = "object", properties = { configured = { type = "boolean", description = "是否已配置有效的 Jev 接口口令" }, model = { type = "string", description = "当前使用的 Jev 模型名称" }, totalCalls = { type = "integer", description = "本次运行累计发起的决策调用次数" }, successCalls = { type = "integer", description = "本次运行累计成功的决策调用次数" }, failedCalls = { type = "integer", description = "本次运行累计失败的决策调用次数" }, hitRate = { type = "number", description = "决策调用成功率（0 到 1）" }, avgLatencyMs = { type = "integer", description = "决策平均耗时（毫秒）" }, lastLatencyMs = { type = ["integer", "null"], description = "最近一次决策耗时（毫秒）" }, nowUnixMs = { type = "integer", description = "当前 Unix 毫秒时间戳（由插件每 15 秒及每次调用更新，供自动化计算冷却退避）" }, lastError = { type = ["string", "null"], description = "最近一次决策失败的脱敏诊断信息" } } }
+
+[[pages]]
+uri = "ui://jev/home"
+title = "Jev 决策引擎"
+
+[settings]
+version = 1
+
+[[settings.fields]]
+id = "api_key"
+type = "secret"
+label = "Jev 接口口令"
+description = "TypeSafe AI 或 OpenRouter 兼容网关的接口口令，由系统密码库保管"
+tags = ["Jev", "口令"]
+
+[[settings.fields]]
+id = "base_url"
+type = "string"
+label = "服务地址"
+description = "TypeSafe AI 官方地址或 OpenRouter / 自建兼容网关地址，默认 api.typesafe.ai"
+default = "https://api.typesafe.ai"
+tags = ["Jev", "地址", "网关"]
+
+[[settings.fields]]
+id = "model"
+type = "string"
+label = "模型名称"
+description = "使用的 Jev System-1 模型标识（例如 jev-latest 或 ~typesafe/jev-latest）"
+default = "jev-latest"
+tags = ["Jev", "模型"]
+
+[[settings.fields]]
+id = "timeout_ms"
+type = "number"
+label = "请求超时（毫秒）"
+description = "单次决策请求最长等待时间（1000 到 30000 毫秒），调小可更快失败回退，调大适应高延迟网络"
+default = 8000
+min = 1000
+max = 30000
+common = false
+tags = ["超时", "性能"]
+
+[[settings.fields]]
+id = "persona_fallback"
+type = "string"
+label = "兜底人设提示"
+description = "当调用方未传入角色性格简述时，附带给 Jev 的默认伙伴行为风格参考"
+default = "温和自然的桌面游戏伙伴，懂得把握打扰时机，团战专注时不打扰"
+tags = ["人设", "风格"]
+
+[declares]
+network = ["api.typesafe.ai", "openrouter.ai"]
+
+[[notices]]
+id = "jev-api"
+title = "TypeSafe AI Jev System-1 网络与网关说明"
+body = "本插件仅在收到工具调用或自动化触发时，向您配置的 TypeSafe AI（api.typesafe.ai）或 OpenRouter 等兼容网关发送上下文与决策问题，以获取低延迟校准概率结果。"
+links = ["https://api.typesafe.ai"]
+
+[[notices]]
+id = "jev-vault"
+title = "接口口令保管说明"
+body = "您的 Jev 接口口令通过 kotone/secret.get 保存在系统密码库中，绝不写入日志、共享状态快照、错误诊断或配置导出。"
+
+[i18n]
+default = "zh-CN"
